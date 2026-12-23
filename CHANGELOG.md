@@ -1,6 +1,20 @@
 # Changelog
 
-## 1.0.0-rc.1
+## 1.0.0 (not released yet)
+
+- One program instead of a launcher and FS-UAE beside it: the emulated Amiga now runs in the window of the game.
+- New name: Enemy Reborn, like the other Reborn ports, with the same start menu and settings.
+- A menu in the running game (Esc, or Start on the gamepad): saved games, picture, sound, controls.
+- Six slots for saved games at any moment, and "Continue" after the program was closed.
+- Loads your own disks (ADF) as well, with recognition of the game, its language and the side.
+- Widescreen 16:9 without distortion: both games fill the screen with their own border colour.
+- Five looks at the full resolution of the screen, changed at any time with F10.
+- All keys and gamepad buttons can be chosen; the second player can use the keyboard or a second gamepad.
+- The games start within seconds: what the Amiga loads is not waited for (can be switched off).
+- The intro is a lossless recording and needs a tenth of the space.
+- Everything in the package comes from open sources; no Flutter, no FS-UAE and no prepared disks any more.
+
+## 1.0.0-rc.1 (never released)
 
 - Bundled the verified official FS-UAE 3.2.35 portable runtime for Linux and
   Windows release packages instead of relying on a system installation.

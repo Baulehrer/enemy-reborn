@@ -1,91 +1,78 @@
-# Enemy: Tempest Reborn
+# Enemy Reborn
 
-Version 1.0.0-rc.1
+*Enemy: Tempest of Violence* and *Enemy 2: Missing in Action* for the Amiga, in one program for Windows, macOS and
+Linux. Start it, choose a game, play.
 
-Enemy: Tempest Reborn is a simple launcher package for playing Enemy 1 and
-Enemy 2 through FS-UAE. The goal is to make the games easy to start, with a
-clean menu, prepared settings, and a few graphics presets.
+![Start menu](docs/screenshots/start-menu.png)
 
-![Enemy: Tempest Reborn launcher](docs/images/tempest-reborn-launcher.png)
-
-![Enemy: Tempest Reborn launch splash](docs/images/tempest-reborn-splash.png)
+| | |
+|---|---|
+| ![Enemy 1](docs/screenshots/game-1.png) | ![Enemy 2](docs/screenshots/game-2.png) |
+| ![The menu in the game](docs/screenshots/game-menu.png) | ![The intro](docs/screenshots/intro.png) |
 
 ## Features
 
-- Enemy 1: Tempest of Violence
-- Enemy 2: Missing in Action
-- German and English game versions
-- Complete German and English Enemy 1 intro videos captured under original
-  Kickstart
-- Fullscreen-first setup
-- Prepared graphics presets:
-  - Original
-  - Retro
-  - Retro Plus
-  - Enhanced
-  - Enhanced Plus
-- Keyboard, joystick, and gamepad profiles
-- Built-in controls guide and direct link to the bundled German manual
-- Managed FS-UAE process with stop action, exit status, and output diagnostics
-- Versioned, atomic launcher settings with a safe reset action
-- Package-integrity verification from the diagnostics dialog
-- Level selection prepared for normal play
-- Short host launch splash while FS-UAE starts
-- Clean Amiga-side CLI splash instead of raw AROS boot text
-- Windows installer
-- Linux AppImage
-- Portable Linux and Windows packages
-- macOS preview package
+- Both games in German and English, and the complete intro. Everything is included with the permission of the author.
+- Start menu and a menu in the running game, with keyboard, mouse or gamepad.
+- Five looks: Original, Retro, Retro Plus, Enhanced and Enhanced Plus, always at the full resolution of your screen.
+- Original 4:3, whole pixels, or widescreen 16:9 without distortion.
+- Save at any moment in six slots, and continue where you stopped.
+- All levels can be chosen, one or two players, all keys and buttons can be changed.
+- The games run unchanged on an emulated Amiga 1200 inside of the program. No Kickstart needed.
 
-## The Menu
+## Download
 
-The menu lets you choose the game, language, graphics preset, screen mode, and
-control style before starting FS-UAE.
+All packages are on the [releases page](../../releases).
 
-Enemy 1 starts directly at the game menu. The intro is available as its own
-menu entry and plays the bundled original-Kickstart capture without starting
-FS-UAE. Any key or mouse click returns to the launcher.
+| System | Package |
+|---|---|
+| Windows 10 or newer | `setup.exe` (installer) or `portable.zip` |
+| Linux | `AppImage`: make it executable and start it, or `tar.xz` |
+| macOS 11 or newer | `macos.zip` (preview, not signed: open it the first time with a right click → Open) |
 
-The graphics presets are meant as simple choices:
+## Your disks
 
-- Original keeps the sharp classic look.
-- Retro adds a CRT-style presentation.
-- Enhanced smooths the pixel art more strongly.
+The games are included. If you want to play your own disks (version 2.0, as ADF files), click **Disks** in the start
+menu or drop the files on the window. The program recognises game, language and side. Your files are never changed.
 
 ## Controls
 
-Keyboard, joystick, and gamepad can be selected in the menu. The keyboard setup
-supports cursor keys and WASD for movement. Gamepad and joystick are intended
-for a more original Amiga-like feel.
+| | Keyboard | Gamepad |
+|---|---|---|
+| Move, climb, duck | Arrow keys or W A S D | D-pad or left stick |
+| Fire, action | Space | A, B or X |
+| Pause | P | LB |
+| Replay | R | Back |
+| Back to the last marker | Backspace | L3 |
+| Show the open orders | Delete | Y |
+| Help of the game | H | RB |
+| Back to the title | Home | R3 |
+| Menu | Esc | Start |
+| Next look, fullscreen | F10, F11 | |
 
-## Known Notes
+Everything can be changed in the menu under **Controls**. The German manual is linked on the info page of the start menu.
 
-The games are packaged around the tested AROS/FS-UAE profiles and prepared ADF
-patches. The bundled intro videos are derived captures; no Commodore Kickstart
-ROM is included.
+## Build it yourself
 
-## Release Pipeline
+You need CMake 3.20 and GCC or Clang (on Windows with MSYS2).
 
-The project uses GitHub Actions to build release packages. A matching release
-tag builds Linux and Windows from pinned FS-UAE 3.2.35 portable archives,
-creates manifests, an SPDX SBOM, SHA-256 files and provenance attestations, and
-then publishes an immutable GitHub release. macOS remains a manually built
-preview until its native runtime matrix is signed off.
+```sh
+cmake -B build
+cmake --build build --parallel
+build/enemy-reborn
+```
 
-Supported release targets are Windows 10/11 x64 and 64-bit Linux distributions
-compatible with the Ubuntu 22.04 build baseline. The package is offline after
-download. See `docs/RELEASE_CHECKLIST.md` for the remaining RC acceptance gates.
+More in [docs/BUILDING.md](docs/BUILDING.md).
 
-## Thanks
+## Licence
 
-Thanks to the AROS project for the free Amiga-compatible system work that makes
-this package possible.
+The program is free software under the [GPL 2](LICENSE), as it contains the emulator UAE. The games belong to André
+Wüthrich, Anachronia. All parts are listed in [LICENSES.md](LICENSES.md).
 
-Thanks to FS-UAE for the emulator base used by the release packages.
+Many thanks to André Wüthrich for Enemy, and to everybody who works on UAE and AROS.
 
-Special thanks to André Wüthrich <anachronia@gmail.com> for Enemy and
-Anachronia.
+## More Reborn ports
 
-## License
-
-See `LICENSES.md` for the included licenses and third-party notices.
+[Pinkie Reborn](https://github.com/Baulehrer/pinkie-reborn) ·
+[Slamtilt Reborn](https://github.com/Baulehrer/slamtilt-reborn) ·
+[Reborn Kit](https://github.com/Baulehrer/reborn-kit)

@@ -1,3 +1,6 @@
 *.adf binary
-*.bin binary
+*.film binary
+*.ogg binary
 *.png binary
+*.pdf binary
+* text=auto
