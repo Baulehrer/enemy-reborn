@@ -13,12 +13,13 @@ Linux. Start it, choose a game, play.
 ## Features
 
 - Both games in German and English, and the complete intro. Everything is included with the permission of the author.
-- Start menu and a menu in the running game, with keyboard, mouse or gamepad.
-- Five looks: Original, Retro, Retro Plus, Enhanced and Enhanced Plus, always at the full resolution of your screen.
+- Start menu and a menu in the running game, with keyboard, mouse or gamepad, in English and German.
+- Five looks: Original, Retro, Retro Plus (a curved television), Enhanced and Enhanced Plus, always at the full
+  resolution of your screen.
 - Original 4:3, whole pixels, or widescreen 16:9 without distortion.
 - Save at any moment in six slots, and continue where you stopped.
 - All levels can be chosen, one or two players, all keys and buttons can be changed.
-- The games run unchanged on an emulated Amiga 1200 inside of the program. No Kickstart needed.
+- The games run unchanged on an emulated Amiga 1200 inside the program. No Kickstart needed.
 
 ## Download
 
@@ -26,9 +27,13 @@ All packages are on the [releases page](../../releases).
 
 | System | Package |
 |---|---|
-| Windows 10 or newer | `setup.exe` (installer) or `portable.zip` |
-| Linux | `AppImage`: make it executable and start it, or `tar.xz` |
-| macOS 11 or newer | `macos.zip` (preview, not signed: open it the first time with a right click → Open) |
+| Windows 10 or newer | `windows-x86_64-setup.exe` (installer) or `windows-x86_64-portable.zip` |
+| Linux | `linux-x86_64.AppImage`: make it executable and start it, or `linux-x86_64.tar.xz` |
+| Linux on ARM64, for example Raspberry Pi | `linux-arm64.AppImage` or `linux-arm64.tar.xz` |
+| macOS 11 or newer | `macos-preview.zip`: a preview, not yet tested on a real Mac |
+
+The programs are not signed, so Windows and macOS warn about them. On Windows choose **More info**, then **Run anyway**;
+on macOS allow the program under **System Settings → Privacy & Security**.
 
 ## Your disks
 
@@ -54,10 +59,10 @@ Everything can be changed in the menu under **Controls**. The German manual is l
 
 ## Build it yourself
 
-You need CMake 3.20 and GCC or Clang (on Windows with MSYS2).
+You need CMake 3.20 and a compiler for C++20.
 
 ```sh
-cmake -B build
+cmake -B build -DREBORN_STATIC=ON
 cmake --build build --parallel
 build/enemy-reborn
 ```
