@@ -8,9 +8,8 @@ fi
 
 STAGE="$(cd "$1" && pwd)"
 for path in \
-  launcher/launcher \
+  launcher/enemy-tempest-reborn \
   run-linux.sh \
-  bin/fs-uae/fs-uae \
   bin/fs-uae/BUNDLE_INFO.txt \
   PACKAGE_CONTENTS.sha256 \
   docs/ROADMAP_TO_V1.0.md \
@@ -22,9 +21,14 @@ for path in \
   fi
 done
 
-if [ ! -x "$STAGE/launcher/launcher" ] || \
+FS_UAE_BIN="$STAGE/bin/fs-uae/FS-UAE/Linux/x86-64/fs-uae"
+if [ ! -x "$FS_UAE_BIN" ]; then
+  FS_UAE_BIN="$STAGE/bin/fs-uae/fs-uae"
+fi
+
+if [ ! -x "$STAGE/launcher/enemy-tempest-reborn" ] || \
    [ ! -x "$STAGE/run-linux.sh" ] || \
-   [ ! -x "$STAGE/bin/fs-uae/fs-uae" ]; then
+   [ ! -x "$FS_UAE_BIN" ]; then
   echo "A package entry that must be executable is not executable" >&2
   exit 1
 fi
@@ -34,5 +38,5 @@ fi
   sha256sum -c PACKAGE_CONTENTS.sha256 >/dev/null
 )
 
-"$STAGE/bin/fs-uae/fs-uae" --version >/dev/null
+"$FS_UAE_BIN" --version >/dev/null
 echo "Linux package validation passed: $STAGE"

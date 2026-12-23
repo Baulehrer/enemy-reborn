@@ -20,7 +20,7 @@ mkdir -p "$STAGE"
 )
 
 mkdir -p "$STAGE/launcher"
-cp -R "$ROOT/launcher/build/macos/Build/Products/Release/launcher.app" "$STAGE/launcher/"
+cp -R "$ROOT/launcher/build/macos/Build/Products/Release/Enemy Tempest Reborn.app" "$STAGE/launcher/"
 
 for name in configs assets roms docs; do
   if [ -e "$ROOT/$name" ]; then
@@ -67,7 +67,7 @@ cat >"$STAGE/run-macos.command" <<'EOF'
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$DIR"
-open "$DIR/launcher/launcher.app"
+open "$DIR/launcher/Enemy Tempest Reborn.app"
 EOF
 chmod +x "$STAGE/run-macos.command"
 
@@ -80,6 +80,9 @@ Start:
 If bin/fs-uae/fs-uae is present, the launcher uses that bundled emulator.
 Runtime files are written to the user's application data directory.
 EOF
+
+python3 "$ROOT/scripts/generate_release_metadata.py" \
+  "$STAGE" --platform macos_preview --version "$VERSION"
 
 (
   cd "$STAGE"

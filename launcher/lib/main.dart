@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:async';
 
@@ -8,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import 'app_version.dart';
+import 'launcher_services.dart';
 
 part 'launcher_ui.dart';
 part 'intro_video_screen.dart';
@@ -103,6 +103,39 @@ class AppText {
   String get close => english ? 'Close' : 'Schließen';
 }
 
+class _GuideSection extends StatelessWidget {
+  const _GuideSection({required this.title, required this.lines});
+
+  final String title;
+  final List<String> lines;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title.toUpperCase(),
+          style: const TextStyle(
+            color: SiteColors.white,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 1.1,
+          ),
+        ),
+        const SizedBox(height: 7),
+        for (final line in lines)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              '• $line',
+              style: const TextStyle(color: SiteColors.text),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class LauncherTarget {
   const LauncherTarget({
     required this.title,
@@ -139,7 +172,6 @@ class LauncherScreen extends StatefulWidget {
 }
 
 class _LauncherScreenState extends State<LauncherScreen> {
-  static const settingsSchemaVersion = 1;
   static const cartographerUrl = 'https://auralis.ch/plu/enemy/cartographer/';
   static const launchSplashAsset = 'assets/images/launch-splash-boxart.jpeg';
   static const graphicsPresets = [
@@ -167,13 +199,36 @@ class _LauncherScreenState extends State<LauncherScreen> {
   bool _busy = false;
   bool _showLaunchSplash = false;
   int _launchSplashToken = 0;
-  Process? _activeProcess;
+  late final EmulatorProcessController _processController;
+  StreamSubscription<EmulatorProcessState>? _processStateSubscription;
   String? _lastRuntimeConfig;
+  int? _lastExitCode;
 
   @override
   void initState() {
     super.initState();
+    _processController = EmulatorProcessController();
+    _processStateSubscription = _processController.states.listen(
+      _handleProcessState,
+    );
     _loadSettings();
+  }
+
+  @override
+  void dispose() {
+    _processController.stop();
+    unawaited(_processStateSubscription?.cancel());
+    unawaited(_processController.dispose());
+    super.dispose();
+  }
+
+  void _handleProcessState(EmulatorProcessState state) {
+    if (!mounted || state.phase != EmulatorPhase.running) return;
+    setState(() {
+      _status = _english
+          ? 'FS-UAE is running (PID ${state.pid}).'
+          : 'FS-UAE läuft (PID ${state.pid}).';
+    });
   }
 
   LauncherTarget get _selected {
@@ -274,27 +329,15 @@ class _LauncherScreenState extends State<LauncherScreen> {
         selected,
       );
       _lastRuntimeConfig = runtimeConfig.path;
-      final process = await Process.start(
-        fsUae,
-        [runtimeConfig.path],
-        workingDirectory: _fsUaeWorkingDirectory(root, fsUae),
-        mode: ProcessStartMode.normal,
-      );
-      _activeProcess = process;
-      process.stdout.drain<void>();
-      process.stderr.drain<void>();
       _hideLaunchSplashLater(splashToken, _launchSplashDuration(selected));
-      if (mounted) {
-        setState(
-          () => _status = _english
-              ? 'FS-UAE is running (PID ${process.pid}).'
-              : 'FS-UAE läuft (PID ${process.pid}).',
-        );
-      }
-      final exitCode = await process.exitCode;
+      final exitCode = await _processController.start(fsUae, [
+        runtimeConfig.path,
+      ], workingDirectory: _fsUaeWorkingDirectory(root, fsUae));
+      _lastExitCode = exitCode;
       if (mounted) {
         setState(() {
-          _activeProcess = null;
+          _showLaunchSplash = false;
+          _launchSplashToken++;
           _status = exitCode == 0
               ? (_english ? 'FS-UAE closed.' : 'FS-UAE beendet.')
               : (_english
@@ -313,9 +356,17 @@ class _LauncherScreenState extends State<LauncherScreen> {
         });
       }
     } finally {
-      _activeProcess = null;
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _stopGame() {
+    if (!_processController.stop()) return;
+    setState(() {
+      _showLaunchSplash = false;
+      _launchSplashToken++;
+      _status = _english ? 'Stopping FS-UAE...' : 'FS-UAE wird beendet...';
+    });
   }
 
   Future<void> _playIntroVideo() async {
@@ -368,88 +419,60 @@ class _LauncherScreenState extends State<LauncherScreen> {
     File baseConfig,
     String fsUae,
   ) async {
-    if (!await _commandExists(fsUae)) {
-      return PreflightResult.blocked(
-        _english
-            ? 'FS-UAE was not found. Use the bundled FS-UAE build or add fs-uae to PATH.'
-            : 'FS-UAE wurde nicht gefunden. Nutze das mitgelieferte FS-UAE oder nimm fs-uae in den PATH auf.',
-      );
+    final issues = await const ReleasePreflight().check(
+      root: root,
+      baseConfig: baseConfig,
+      fsUae: fsUae,
+    );
+    if (issues.isNotEmpty) {
+      final issue = issues.first;
+      final message = switch (issue.code) {
+        'fs_uae_missing' =>
+          _english
+              ? 'FS-UAE was not found. Use the bundled FS-UAE build.'
+              : 'FS-UAE wurde nicht gefunden. Nutze die mitgelieferte Version.',
+        'base_profile_missing' =>
+          _english
+              ? 'Missing base profile: ${_relativePath(root, baseConfig)}'
+              : 'Basisprofil fehlt: ${_relativePath(root, baseConfig)}',
+        'base_profile_unreadable' =>
+          _english
+              ? 'Could not read base profile: ${issue.detail}'
+              : 'Basisprofil konnte nicht gelesen werden: ${issue.detail}',
+        _ =>
+          _english
+              ? 'Missing runtime file: ${issue.detail}'
+              : 'Laufzeitdatei fehlt: ${issue.detail}',
+      };
+      return PreflightResult.blocked(message);
     }
-
-    if (!baseConfig.existsSync()) {
-      return PreflightResult.blocked(
-        _english
-            ? 'Missing base profile: ${_relativePath(root, baseConfig)}'
-            : 'Basisprofil fehlt: ${_relativePath(root, baseConfig)}',
-      );
-    }
-
-    late final Map<String, String> config;
-    try {
-      config = _readConfigValues(await baseConfig.readAsString());
-    } on Object catch (error) {
-      return PreflightResult.blocked(
-        _english
-            ? 'Could not read base profile: $error'
-            : 'Basisprofil konnte nicht gelesen werden: $error',
-      );
-    }
-
-    final requiredFiles = <String, String>{
-      'kickstart_file': _english ? 'AROS ROM' : 'AROS-ROM',
-      'kickstart_ext_file': _english ? 'AROS extension ROM' : 'AROS-Ext-ROM',
-      'floppy_drive_0': _english ? 'Disk image A' : 'Diskettenimage A',
-      'floppy_drive_1': _english ? 'Disk image B' : 'Diskettenimage B',
-    };
-
-    final missing = <String>[];
-    for (final entry in requiredFiles.entries) {
-      final value = config[entry.key]?.trim();
-      if (value == null || value.isEmpty) {
-        missing.add(
-          '${entry.value}: ${_english ? 'not configured' : 'nicht konfiguriert'}',
-        );
-        continue;
-      }
-      final file = _configPath(root, value);
-      if (!file.existsSync()) {
-        missing.add('${entry.value}: ${_relativePath(root, file)}');
-      }
-    }
-
-    if (missing.isNotEmpty) {
-      final shown = missing.take(3).join(' | ');
-      final more = missing.length > 3 ? ' +${missing.length - 3}' : '';
-      return PreflightResult.blocked(
-        _english
-            ? 'Missing runtime file: $shown$more'
-            : 'Laufzeitdatei fehlt: $shown$more',
-      );
-    }
-
     return const PreflightResult.ok();
-  }
-
-  Future<bool> _commandExists(String command) async {
-    try {
-      if (command.contains(Platform.pathSeparator)) {
-        final file = File(command);
-        return file.existsSync();
-      }
-      final finder = Platform.isWindows ? 'where' : 'which';
-      final result = await Process.run(finder, [command]);
-      return result.exitCode == 0;
-    } on Object {
-      return false;
-    }
   }
 
   String _fsUaeExecutable(Directory root) {
     final executableName = Platform.isWindows ? 'fs-uae.exe' : 'fs-uae';
-    final bundled = File(
-      '${root.path}${Platform.pathSeparator}bin${Platform.pathSeparator}fs-uae${Platform.pathSeparator}$executableName',
-    );
-    if (bundled.existsSync()) return bundled.path;
+    final candidates = <File>[
+      File(
+        '${root.path}${Platform.pathSeparator}bin${Platform.pathSeparator}fs-uae${Platform.pathSeparator}$executableName',
+      ),
+      if (Platform.isWindows)
+        File(
+          '${root.path}${Platform.pathSeparator}bin${Platform.pathSeparator}fs-uae${Platform.pathSeparator}FS-UAE${Platform.pathSeparator}Windows${Platform.pathSeparator}x86-64${Platform.pathSeparator}fs-uae.exe',
+        )
+      else if (Platform.isMacOS)
+        ...['arm64', 'x86-64'].map(
+          (architecture) => File(
+            '${root.path}${Platform.pathSeparator}bin${Platform.pathSeparator}fs-uae${Platform.pathSeparator}FS-UAE${Platform.pathSeparator}macOS${Platform.pathSeparator}$architecture${Platform.pathSeparator}fs-uae',
+          ),
+        )
+      else
+        File(
+          '${root.path}${Platform.pathSeparator}bin${Platform.pathSeparator}fs-uae${Platform.pathSeparator}FS-UAE${Platform.pathSeparator}Linux${Platform.pathSeparator}x86-64${Platform.pathSeparator}fs-uae',
+        ),
+    ];
+    for (final bundled in candidates) {
+      if (bundled.existsSync()) return bundled.path;
+    }
     return executableName;
   }
 
@@ -548,37 +571,16 @@ class _LauncherScreenState extends State<LauncherScreen> {
   }
 
   Future<void> _loadSettings() async {
-    final file = _settingsFile();
-    if (!file.existsSync()) {
-      return;
-    }
-
     try {
-      final data = jsonDecode(await file.readAsString());
-      if (data is! Map<String, dynamic>) return;
-      final schema = data['schema_version'];
-      if (schema != null && schema != settingsSchemaVersion) return;
+      final settings = await LauncherSettingsStore(_settingsFile()).load();
       if (!mounted) return;
       setState(() {
-        final savedTarget = _targetFromName(data['target']);
-        _target = savedTarget == TargetKind.cartographer
-            ? TargetKind.enemy1
-            : savedTarget ?? _target;
-        _language = _languageFromName(data['language']) ?? _language;
-        _display =
-            _allowed(data['display'], const ['Fullscreen', 'Window']) ??
-            _display;
-        _aspect =
-            _allowed(data['aspect'], const ['4:3', 'Pixel', 'Stretch']) ??
-            _aspect;
-        _pixels = _normalisePixels(data['pixels']) ?? _pixels;
-        _control =
-            _allowed(data['control'], const [
-              'Keyboard',
-              'Gamepad',
-              'Joystick',
-            ]) ??
-            _control;
+        _target = _targetFromName(settings.target) ?? TargetKind.enemy1;
+        _language = _languageFromName(settings.language) ?? LanguageChoice.de;
+        _display = settings.display;
+        _aspect = settings.aspect;
+        _pixels = settings.pixels;
+        _control = settings.control;
       });
     } on Object {
       return;
@@ -586,41 +588,39 @@ class _LauncherScreenState extends State<LauncherScreen> {
   }
 
   void _saveSettings() {
-    final file = _settingsFile();
-    final temporary = File('${file.path}.tmp');
     try {
-      file.parent.createSync(recursive: true);
-      const encoder = JsonEncoder.withIndent('  ');
-      temporary.writeAsStringSync(
-        '${encoder.convert({'schema_version': settingsSchemaVersion, 'target': _target.name, 'language': _language.name, 'display': _display, 'aspect': _aspect, 'pixels': _pixels, 'control': _control})}\n',
-        flush: true,
+      LauncherSettingsStore(_settingsFile()).saveSync(
+        LauncherSettings(
+          target: _target.name,
+          language: _language.name,
+          display: _display,
+          aspect: _aspect,
+          pixels: _pixels,
+          control: _control,
+        ),
       );
-      temporary.renameSync(file.path);
     } on Object catch (error) {
-      if (temporary.existsSync()) temporary.deleteSync();
-      if (mounted) {
-        setState(() {
-          _status = _english
-              ? 'Could not save settings: $error'
-              : 'Einstellungen konnten nicht gespeichert werden: $error';
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _status = _english
+            ? 'Could not save settings: $error'
+            : 'Einstellungen konnten nicht gespeichert werden: $error';
+      });
     }
   }
 
-  String? _allowed(Object? value, List<String> allowed) {
-    return value is String && allowed.contains(value) ? value : null;
-  }
-
-  String? _normalisePixels(Object? value) {
-    if (value is! String) return null;
-    if (graphicsPresets.contains(value)) return value;
-    return switch (value) {
-      'Sharp' => 'Original',
-      'Smooth' => 'Enhanced',
-      'CRT' => 'Retro',
-      _ => null,
-    };
+  Future<void> _resetSettings() async {
+    await LauncherSettingsStore(_settingsFile()).reset();
+    if (!mounted) return;
+    setState(() {
+      _target = TargetKind.enemy1;
+      _language = LanguageChoice.de;
+      _display = 'Fullscreen';
+      _aspect = '4:3';
+      _pixels = 'Original';
+      _control = 'Keyboard';
+      _status = 'Einstellungen zurückgesetzt.';
+    });
   }
 
   TargetKind? _targetFromName(Object? value) {
@@ -648,31 +648,6 @@ class _LauncherScreenState extends State<LauncherScreen> {
     );
   }
 
-  Map<String, String> _readConfigValues(String config) {
-    final values = <String, String>{};
-    for (final line in config.split('\n')) {
-      final trimmed = line.trim();
-      if (trimmed.isEmpty ||
-          trimmed.startsWith('#') ||
-          trimmed.startsWith(';') ||
-          trimmed.startsWith('[')) {
-        continue;
-      }
-      final equals = trimmed.indexOf('=');
-      if (equals <= 0) continue;
-      final key = trimmed.substring(0, equals).trim();
-      final value = trimmed.substring(equals + 1).trim();
-      values[key] = value;
-    }
-    return values;
-  }
-
-  File _configPath(Directory root, String value) {
-    final expanded = value.replaceAll('/', Platform.pathSeparator);
-    if (File(expanded).isAbsolute) return File(expanded);
-    return File('${root.path}${Platform.pathSeparator}$expanded');
-  }
-
   String _relativePath(Directory root, File file) {
     final prefix = '${root.path}${Platform.pathSeparator}';
     if (file.path.startsWith(prefix)) return file.path.substring(prefix.length);
@@ -684,216 +659,24 @@ class _LauncherScreenState extends State<LauncherScreen> {
     File baseConfig,
     LauncherTarget selected,
   ) async {
-    final userDataRoot = _userDataRoot();
-    final runtimeDir = Directory(
-      '${userDataRoot.path}${Platform.pathSeparator}work${Platform.pathSeparator}launcher-runtime',
-    );
-    await runtimeDir.create(recursive: true);
-
     final targetId = selected.mode == 'intro'
         ? 'intro_$_languageCode'
         : '${selected.game}_$_languageCode';
-    final runtimeConfig = File(
-      '${runtimeDir.path}${Platform.pathSeparator}tempestreborn_runtime_$targetId.fs-uae',
-    );
-    final logDir = Directory(
-      '${userDataRoot.path}${Platform.pathSeparator}output${Platform.pathSeparator}logs',
-    );
-    final screenshotDir = Directory(
-      '${userDataRoot.path}${Platform.pathSeparator}output${Platform.pathSeparator}screenshots',
-    );
-    final stateDir = Directory(
-      '${userDataRoot.path}${Platform.pathSeparator}output${Platform.pathSeparator}states',
-    );
-    await logDir.create(recursive: true);
-    await screenshotDir.create(recursive: true);
-    await stateDir.create(recursive: true);
-
-    final baseText = await baseConfig.readAsString();
-    final baseValues = _readConfigValues(baseText);
-    final absolutePaths = _absoluteRuntimePaths(root, baseValues);
-
-    final values = <String, String>{
-      ...absolutePaths,
-      'video_sync': '0',
-      'zoom': 'auto',
-      'uaelogfile': _fsUaePath(
-        File(
-          '${logDir.path}${Platform.pathSeparator}tempestreborn_runtime_$targetId.log',
-        ),
+    return const RuntimeConfigBuilder().write(
+      RuntimeConfigRequest(
+        root: root,
+        userDataRoot: _userDataRoot(),
+        baseConfig: baseConfig,
+        targetId: targetId,
+        game: selected.game,
+        language: _languageCode,
+        mode: selected.mode,
+        display: _display,
+        aspect: _aspect,
+        pixels: _pixels,
+        control: _control,
       ),
-      'screenshots_output_dir': _fsUaePath(screenshotDir),
-      'screenshots_output_prefix': 'tempestreborn_runtime_${targetId}_',
-      'state_dir': _fsUaePath(stateDir),
-      'logs_dir': _fsUaePath(logDir),
-      'enemy_launcher_runtime': '1',
-      'enemy_target': selected.game.isEmpty ? 'cartographer' : selected.game,
-      'enemy_language': _languageCode,
-      'enemy_mode': selected.mode,
-      'enemy_display': _display.toLowerCase(),
-      'enemy_aspect': _aspect.toLowerCase(),
-      'enemy_pixels': _pixels.toLowerCase().replaceAll(' ', '_'),
-      'enemy_control': _control.toLowerCase(),
-      ..._displayOverrides(_display),
-      ..._aspectOverrides(_aspect),
-      ..._pixelOverrides(_pixels),
-      ..._controlOverrides(_control),
-    };
-
-    final generated = _upsertConfig(baseText, values);
-    await runtimeConfig.writeAsString(generated);
-    return runtimeConfig;
-  }
-
-  Map<String, String> _absoluteRuntimePaths(
-    Directory root,
-    Map<String, String> baseValues,
-  ) {
-    final values = <String, String>{};
-    for (final key in const [
-      'data_dir',
-      'kickstart_file',
-      'kickstart_ext_file',
-      'floppy_drive_0',
-      'floppy_drive_1',
-      'floppy_drive_2',
-      'floppy_drive_3',
-    ]) {
-      final value = baseValues[key]?.trim();
-      if (value == null || value.isEmpty) continue;
-      values[key] = _fsUaePath(_configPath(root, value));
-    }
-    return values;
-  }
-
-  String _fsUaePath(FileSystemEntity entity) {
-    return entity.absolute.path.replaceAll(r'\', '/');
-  }
-
-  Map<String, String> _displayOverrides(String display) {
-    if (display == 'Window') {
-      return {'fullscreen': '0', 'window_width': '960', 'window_height': '720'};
-    }
-    return {'fullscreen': '1'};
-  }
-
-  Map<String, String> _aspectOverrides(String aspect) {
-    return switch (aspect) {
-      'Stretch' => {
-        'keep_aspect': '0',
-        'stretch': '1',
-        'enemy_viewport': 'stretch',
-      },
-      'Pixel' => {
-        'keep_aspect': '1',
-        'stretch': '0',
-        'enemy_viewport': 'integer',
-      },
-      _ => {'keep_aspect': '1', 'stretch': '0', 'enemy_viewport': '4_3'},
-    };
-  }
-
-  Map<String, String> _pixelOverrides(String pixels) {
-    return switch (pixels) {
-      'Retro' => {
-        'texture_filter': 'nearest',
-        'smoothing': '0',
-        'scanlines': '0',
-        'shader': 'crt-hyllian',
-        'enemy_filter': 'crt_hyllian',
-      },
-      'Retro Plus' => {
-        'texture_filter': 'nearest',
-        'smoothing': '0',
-        'scanlines': '0',
-        'shader': 'crt-lottes',
-        'enemy_filter': 'crt_lottes',
-      },
-      'Enhanced' => {
-        'texture_filter': 'nearest',
-        'smoothing': '0',
-        'scanlines': '0',
-        'shader': 'scalefx',
-        'enemy_filter': 'scalefx',
-      },
-      'Enhanced Plus' => {
-        'texture_filter': 'nearest',
-        'smoothing': '0',
-        'scanlines': '0',
-        'shader': 'scale4xhq',
-        'enemy_filter': 'scale4xhq',
-      },
-      _ => {
-        'texture_filter': 'nearest',
-        'smoothing': '0',
-        'scanlines': '0',
-        'enemy_filter': 'original',
-      },
-    };
-  }
-
-  Map<String, String> _controlOverrides(String control) {
-    return switch (control) {
-      'Gamepad' => {
-        'joystick_port_0': 'mouse',
-        'joystick_port_0_mode': 'mouse',
-        'joystick_port_1': 'auto',
-        'joystick_port_1_mode': 'joystick',
-        'joystick_port_1_primary': '1',
-        'joystick_port_1_secondary': '1',
-        'joystick_port_1_tertiary': '1',
-        'joystick_port_1_left_shoulder': 'action_key_p',
-        'joystick_port_1_right_shoulder': 'action_key_help',
-        'joystick_port_1_left_trigger': 'action_key_r',
-        'joystick_port_1_right_trigger': 'action_key_r',
-        'joystick_port_1_select_button': 'action_key_r',
-        'keyboard_key_h': 'action_key_help',
-      },
-      'Joystick' => {
-        'joystick_port_0': 'mouse',
-        'joystick_port_0_mode': 'mouse',
-        'joystick_port_1': 'auto',
-        'joystick_port_1_mode': 'joystick',
-        'keyboard_key_h': 'action_key_help',
-      },
-      _ => {
-        'joystick_port_0': 'mouse',
-        'joystick_port_0_mode': 'mouse',
-        'joystick_port_1': 'keyboard',
-        'joystick_port_1_mode': 'joystick',
-        'keyboard_key_h': 'action_key_help',
-      },
-    };
-  }
-
-  String _upsertConfig(String config, Map<String, String> values) {
-    final pending = Map<String, String>.of(values);
-    final lines = config.split('\n');
-    final out = <String>[];
-
-    for (final line in lines) {
-      final trimmed = line.trim();
-      final equals = trimmed.indexOf('=');
-      if (equals > 0 && !trimmed.startsWith('#') && !trimmed.startsWith(';')) {
-        final key = trimmed.substring(0, equals).trim();
-        final value = pending.remove(key);
-        if (value != null) {
-          out.add('$key = $value');
-          continue;
-        }
-      }
-      out.add(line);
-    }
-
-    if (pending.isNotEmpty) {
-      out.add('');
-      out.add('; Generated by Enemy: Tempest Reborn launcher');
-      for (final entry in pending.entries) {
-        out.add('${entry.key} = ${entry.value}');
-      }
-    }
-
-    return out.join('\n');
+    );
   }
 
   void _select(TargetKind target) {
@@ -945,6 +728,118 @@ class _LauncherScreenState extends State<LauncherScreen> {
     );
   }
 
+  void _showPlayerGuide() {
+    final english = _english;
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: SiteColors.panel,
+        shape: const RoundedRectangleBorder(
+          side: BorderSide(color: SiteColors.enemyRed, width: 2),
+        ),
+        title: Text(english ? 'Controls' : 'Steuerung'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 620),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _GuideSection(
+                  title: english ? 'Keyboard' : 'Tastatur',
+                  lines: english
+                      ? const [
+                          'Move: arrow keys or WASD',
+                          'Fire / confirm: Space, right Ctrl, Alt or Shift',
+                          'Pause: P   Replay: R   Help: H',
+                          'Back to title: Esc',
+                        ]
+                      : const [
+                          'Bewegen: Pfeiltasten oder WASD',
+                          'Feuer / Bestätigen: Leertaste, rechte Strg-, Alt- oder Umschalttaste',
+                          'Pause: P   Wiederholung: R   Hilfe: H',
+                          'Zurück zum Titel: Esc',
+                        ],
+                ),
+                const SizedBox(height: 16),
+                _GuideSection(
+                  title: english
+                      ? 'Gamepad and joystick'
+                      : 'Gamepad und Joystick',
+                  lines: english
+                      ? const [
+                          'D-pad / stick: move',
+                          'Main face buttons: fire',
+                          'L1: pause   R1: help   L2/R2/Select: replay',
+                        ]
+                      : const [
+                          'Steuerkreuz / Stick: bewegen',
+                          'Haupttasten: Feuer',
+                          'L1: Pause   R1: Hilfe   L2/R2/Select: Wiederholung',
+                        ],
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  english
+                      ? 'To stop FS-UAE, return to this launcher and choose Stop game.'
+                      : 'Zum Beenden von FS-UAE zu diesem Launcher zurückkehren und „Spiel beenden“ wählen.',
+                  style: const TextStyle(color: SiteColors.signalYellow),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () => _openManual(),
+            icon: const Icon(Icons.menu_book_outlined),
+            label: Text(english ? 'German manual' : 'Handbuch (DE)'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(english ? 'Close' : 'Schließen'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openManual() async {
+    final root = _projectRoot();
+    final manual = File(
+      '${root.path}${Platform.pathSeparator}assets${Platform.pathSeparator}manual${Platform.pathSeparator}Enemy-Handbuch(de).pdf',
+    );
+    if (!await manual.exists()) {
+      if (mounted) {
+        setState(() {
+          _status = _english
+              ? 'The German manual is missing.'
+              : 'Das deutsche Handbuch fehlt.';
+        });
+      }
+      return;
+    }
+    try {
+      final command = Platform.isWindows
+          ? 'cmd'
+          : Platform.isMacOS
+          ? 'open'
+          : 'xdg-open';
+      final arguments = Platform.isWindows
+          ? ['/c', 'start', '', manual.path]
+          : [manual.path];
+      await Process.start(command, arguments);
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() {
+          _status = _english
+              ? 'Could not open the manual: $error'
+              : 'Handbuch konnte nicht geöffnet werden: $error';
+        });
+      }
+    }
+  }
+
   void _showDiagnostics() {
     final root = _projectRoot();
     final fsUae = _fsUaeExecutable(root);
@@ -961,7 +856,23 @@ class _LauncherScreenState extends State<LauncherScreen> {
       'project_root=${root.path}',
       'user_data=${userData.path}',
       'runtime_config=${_lastRuntimeConfig ?? '-'}',
-      'process=${_activeProcess == null ? 'stopped' : 'running pid=${_activeProcess!.pid}'}',
+      'last_exit_code=${_lastExitCode ?? '-'}',
+      'process=${_processController.isRunning ? 'running pid=${_processController.pid}' : 'stopped'}',
+      'package_manifest=${File('${root.path}${Platform.pathSeparator}PACKAGE_CONTENTS.sha256').existsSync() ? 'present' : 'development-tree'}',
+      if (File(
+        '${root.path}${Platform.pathSeparator}bin${Platform.pathSeparator}fs-uae${Platform.pathSeparator}BUNDLE_INFO.txt',
+      ).existsSync()) ...[
+        '',
+        'fs_uae_bundle:',
+        File(
+          '${root.path}${Platform.pathSeparator}bin${Platform.pathSeparator}fs-uae${Platform.pathSeparator}BUNDLE_INFO.txt',
+        ).readAsStringSync().trim(),
+      ],
+      if (_processController.outputTail.isNotEmpty) ...[
+        '',
+        'last_process_output:',
+        ..._processController.outputTail.take(20),
+      ],
     ].join('\n');
     showDialog<void>(
       context: context,
@@ -981,6 +892,13 @@ class _LauncherScreenState extends State<LauncherScreen> {
         actions: [
           TextButton(
             onPressed: () async {
+              Navigator.of(dialogContext).pop();
+              await _verifyPackage(root);
+            },
+            child: Text(_english ? 'Verify package' : 'Paket prüfen'),
+          ),
+          TextButton(
+            onPressed: () async {
               await Clipboard.setData(ClipboardData(text: report));
             },
             child: Text(_english ? 'Copy report' : 'Bericht kopieren'),
@@ -989,6 +907,13 @@ class _LauncherScreenState extends State<LauncherScreen> {
             onPressed: () => _openDirectory(logDir),
             child: Text(_english ? 'Open log folder' : 'Logordner öffnen'),
           ),
+          TextButton(
+            onPressed: () async {
+              await _resetSettings();
+              if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+            },
+            child: Text(_english ? 'Reset settings' : 'Zurücksetzen'),
+          ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
             child: Text(_english ? 'Close' : 'Schließen'),
@@ -996,6 +921,31 @@ class _LauncherScreenState extends State<LauncherScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _verifyPackage(Directory root) async {
+    if (mounted) {
+      setState(() {
+        _status = _english ? 'Verifying package...' : 'Paket wird geprüft...';
+      });
+    }
+    final result = await const PackageIntegrityVerifier().verify(root);
+    if (!mounted) return;
+    setState(() {
+      if (!result.available) {
+        _status = _english
+            ? 'Package verification is only available in a release package.'
+            : 'Die Paketprüfung ist nur im Release-Paket verfügbar.';
+      } else if (result.passed) {
+        _status = _english
+            ? 'Package integrity verified.'
+            : 'Paketintegrität bestätigt.';
+      } else {
+        _status = _english
+            ? 'Package verification failed: ${result.message}'
+            : 'Paketprüfung fehlgeschlagen: ${result.message}';
+      }
+    });
   }
 
   Future<void> _openDirectory(Directory directory) async {
@@ -1040,7 +990,10 @@ class _LauncherScreenState extends State<LauncherScreen> {
       onPixelsChanged: _setPixels,
       onControlChanged: _setControl,
       onLaunch: _launchSelected,
+      onStop: _stopGame,
+      canStop: _processController.isRunning,
       onMaps: _openCartographer,
+      onGuide: _showPlayerGuide,
       onAbout: _showAbout,
     );
   }

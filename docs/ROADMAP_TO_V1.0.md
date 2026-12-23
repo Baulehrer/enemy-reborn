@@ -1,6 +1,6 @@
 # Roadmap zu Enemy: Tempest Reborn 1.0
 
-Stand: 2026-07-11
+Stand: 2026-08-10 — Implementierungsstand 1.0.0-rc.1
 
 ## Ziel
 
@@ -86,3 +86,19 @@ bewusst fuer 1.x vorgesehen.
 Die eingebetteten Introvideos ersetzen fuer Reborn den bisherigen
 AROS-Intro-Lauf; der eigenstaendige Enemy-Port bleibt davon unberuehrt. Analyse,
 Tests und die Paket-/Spielbarkeitstore muessen vor 1.0 weiterhin gruen sein.
+
+## In 1.0.0-rc.1 umgesetzt
+
+- Verwalteter FS-UAE-Prozess, Doppelstartschutz, Stop-Aktion, Exit-Code und
+  begrenzte Prozessausgabe in der Diagnose.
+- Versionierte/atomare Einstellungen, Migration auf gueltige Defaults und
+  Zuruecksetzen-Aktion.
+- Gepinnte offizielle FS-UAE-3.2.35-Runtimes fuer Linux/Windows, vollstaendige
+  Paketmanifeste, SPDX-SBOM, SHA-256-Pruefung und Build-Provenienz.
+- Linux-/Windows-Metadaten und App-Icon; macOS weiterhin klar als Preview.
+- Automatische Parser-, Preflight-, Prozess-, Settings-, Integritaets-, Widget-
+  und Layouttests.
+
+Offen bleiben die manuellen Clean-System-/Gameplay-Abnahmen, die zweite
+Gegenpruefung und die Archivierung der schriftlichen Enemy-Vertriebsfreigabe.
+Diese Punkte blockieren den finalen `v1.0.0`-Tag, nicht den RC-Build.

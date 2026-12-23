@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-rc.1
+
+- Bundled the verified official FS-UAE 3.2.35 portable runtime for Linux and
+  Windows release packages instead of relying on a system installation.
+- Added managed emulator lifecycle, stop controls, output/exit diagnostics,
+  versioned atomic settings and package-integrity verification.
+- Added the in-launcher keyboard/gamepad guide, reset action, native desktop
+  metadata and new cross-platform application icon.
+- Added pinned release inputs, package manifests, SPDX SBOMs, SHA-256 sums,
+  provenance attestations and tag/version release gates.
+- Kept macOS explicitly marked as Preview pending native runtime acceptance.
+
 ## 0.9.5
 
 - Added the decision-complete roadmap and release gates for version 1.0.

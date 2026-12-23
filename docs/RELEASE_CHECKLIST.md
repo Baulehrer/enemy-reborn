@@ -7,6 +7,11 @@
 - [ ] Flutter analyze, tests and repository validation pass.
 - [ ] Patched ADFs reproduce from the documented source hashes.
 
+Automated in CI: tag/application version agreement, analysis/tests, script
+syntax, required documents, pinned input JSON, package manifests, SHA-256 sums,
+SPDX SBOM generation and build-provenance attestation. Keep the boxes unchecked
+until the exact release-tag run is green.
+
 ## Runtime acceptance
 
 - [ ] Enemy 1 DE and EN reach the menu and start a level.

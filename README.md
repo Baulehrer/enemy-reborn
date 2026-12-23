@@ -1,6 +1,6 @@
 # Enemy: Tempest Reborn
 
-Version 0.9.5
+Version 1.0.0-rc.1
 
 Enemy: Tempest Reborn is a simple launcher package for playing Enemy 1 and
 Enemy 2 through FS-UAE. The goal is to make the games easy to start, with a
@@ -25,6 +25,10 @@ clean menu, prepared settings, and a few graphics presets.
   - Enhanced
   - Enhanced Plus
 - Keyboard, joystick, and gamepad profiles
+- Built-in controls guide and direct link to the bundled German manual
+- Managed FS-UAE process with stop action, exit status, and output diagnostics
+- Versioned, atomic launcher settings with a safe reset action
+- Package-integrity verification from the diagnostics dialog
 - Level selection prepared for normal play
 - Short host launch splash while FS-UAE starts
 - Clean Amiga-side CLI splash instead of raw AROS boot text
@@ -62,10 +66,15 @@ ROM is included.
 
 ## Release Pipeline
 
-The project uses GitHub Actions to build release packages. A release tag starts
-the package builds for Linux, Windows, and macOS. The pipeline creates the
-portable archives, the Linux AppImage, and the Windows installer, then uploads
-them to the GitHub release.
+The project uses GitHub Actions to build release packages. A matching release
+tag builds Linux and Windows from pinned FS-UAE 3.2.35 portable archives,
+creates manifests, an SPDX SBOM, SHA-256 files and provenance attestations, and
+then publishes an immutable GitHub release. macOS remains a manually built
+preview until its native runtime matrix is signed off.
+
+Supported release targets are Windows 10/11 x64 and 64-bit Linux distributions
+compatible with the Ubuntu 22.04 build baseline. The package is offline after
+download. See `docs/RELEASE_CHECKLIST.md` for the remaining RC acceptance gates.
 
 ## Thanks
 

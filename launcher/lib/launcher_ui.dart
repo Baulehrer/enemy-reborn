@@ -21,7 +21,10 @@ class LauncherView extends StatefulWidget {
     required this.onPixelsChanged,
     required this.onControlChanged,
     required this.onLaunch,
+    required this.onStop,
+    required this.canStop,
     required this.onMaps,
+    required this.onGuide,
     required this.onAbout,
   });
 
@@ -43,7 +46,10 @@ class LauncherView extends StatefulWidget {
   final ValueChanged<String> onPixelsChanged;
   final ValueChanged<String> onControlChanged;
   final VoidCallback onLaunch;
+  final VoidCallback onStop;
+  final bool canStop;
   final VoidCallback onMaps;
+  final VoidCallback onGuide;
   final VoidCallback onAbout;
 
   @override
@@ -68,6 +74,7 @@ class _LauncherViewState extends State<LauncherView> {
                   language: widget.language,
                   onLanguageChanged: widget.onLanguageChanged,
                   onMaps: widget.onMaps,
+                  onGuide: widget.onGuide,
                   onAbout: widget.onAbout,
                 ),
                 Expanded(
@@ -99,6 +106,8 @@ class _LauncherViewState extends State<LauncherView> {
                         onPixelsChanged: widget.onPixelsChanged,
                         onControlChanged: widget.onControlChanged,
                         onLaunch: widget.onLaunch,
+                        onStop: widget.onStop,
+                        canStop: widget.canStop,
                       );
 
                       return SingleChildScrollView(
@@ -157,12 +166,14 @@ class _Masthead extends StatelessWidget {
     required this.language,
     required this.onLanguageChanged,
     required this.onMaps,
+    required this.onGuide,
     required this.onAbout,
   });
 
   final LanguageChoice language;
   final ValueChanged<LanguageChoice> onLanguageChanged;
   final VoidCallback onMaps;
+  final VoidCallback onGuide;
   final VoidCallback onAbout;
 
   @override
@@ -171,7 +182,7 @@ class _Masthead extends StatelessWidget {
     final text = AppText(english);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 720;
+        final compact = constraints.maxWidth < 800;
         return Container(
           height: compact ? 104 : 132,
           decoration: const BoxDecoration(
@@ -251,6 +262,12 @@ class _Masthead extends StatelessWidget {
                       icon: Icons.map_outlined,
                       tooltip: text.levelMaps,
                       onPressed: onMaps,
+                    ),
+                    const SizedBox(width: 6),
+                    _HeaderAction(
+                      icon: Icons.sports_esports_outlined,
+                      tooltip: english ? 'Controls' : 'Steuerung',
+                      onPressed: onGuide,
                     ),
                     const SizedBox(width: 6),
                     _HeaderAction(
@@ -532,6 +549,8 @@ class _LaunchDeck extends StatelessWidget {
     required this.onPixelsChanged,
     required this.onControlChanged,
     required this.onLaunch,
+    required this.onStop,
+    required this.canStop,
   });
 
   final LauncherTarget selected;
@@ -550,6 +569,8 @@ class _LaunchDeck extends StatelessWidget {
   final ValueChanged<String> onPixelsChanged;
   final ValueChanged<String> onControlChanged;
   final VoidCallback onLaunch;
+  final VoidCallback onStop;
+  final bool canStop;
 
   @override
   Widget build(BuildContext context) {
@@ -564,6 +585,8 @@ class _LaunchDeck extends StatelessWidget {
           status: status,
           busy: busy,
           onLaunch: onLaunch,
+          onStop: onStop,
+          canStop: canStop,
         ),
         const SizedBox(height: 16),
         _SettingsDrawer(
@@ -594,6 +617,8 @@ class _SelectedGameHero extends StatelessWidget {
     required this.status,
     required this.busy,
     required this.onLaunch,
+    required this.onStop,
+    required this.canStop,
   });
 
   final LauncherTarget selected;
@@ -602,6 +627,8 @@ class _SelectedGameHero extends StatelessWidget {
   final String status;
   final bool busy;
   final VoidCallback onLaunch;
+  final VoidCallback onStop;
+  final bool canStop;
 
   @override
   Widget build(BuildContext context) {
@@ -658,6 +685,25 @@ class _SelectedGameHero extends StatelessWidget {
             ),
             const SizedBox(height: 22),
             _LaunchButton(label: launchLabel, busy: busy, onPressed: onLaunch),
+            if (canStop) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 46,
+                child: OutlinedButton.icon(
+                  onPressed: onStop,
+                  icon: const Icon(Icons.stop_circle_outlined),
+                  label: Text(
+                    english ? 'STOP GAME' : 'SPIEL BEENDEN',
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: SiteColors.signalYellow,
+                    side: const BorderSide(color: SiteColors.signalYellow),
+                    shape: const RoundedRectangleBorder(),
+                  ),
+                ),
+              ),
+            ],
           ],
         );
 

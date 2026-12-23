@@ -46,10 +46,11 @@ Included AROS ROM files:
 
 ## FS-UAE
 
-Release packages are built to include FS-UAE when the platform build runner can
-install or locate it. FS-UAE is GPL-2.0-only in the tested package metadata.
-Packages that bundle FS-UAE include the bundled emulator files under
-`bin/fs-uae/`.
+Linux and Windows release packages include the unmodified official portable
+FS-UAE 3.2.35 runtime under `bin/fs-uae/`. FS-UAE is GPL-2.0-only. Exact binary
+and corresponding-source URLs and SHA-256 hashes are recorded in
+`packaging/release-inputs.json`, `docs/THIRD_PARTY_SOURCE.md` and the package's
+`docs/SOURCE_OFFER.md`.
 
 ## Shader Presets
 
@@ -72,6 +73,11 @@ Launcher artwork under `launcher/assets/images/` is used for the menu, launch
 splash, and About dialog. The Enemy/Anachronia artwork is included for this
 package with the same project permission context as the Enemy ADFs above.
 
+`app-icon-source.png` and its platform icon derivatives were generated for
+this release from the repository's Enemy alien artwork using OpenAI image
+generation, then reviewed and resized locally. They remain covered by the same
+Enemy artwork permission gate.
+
 The German and English videos under `launcher/assets/video/` are derived
 captures of the Enemy 1 intro running with a locally owned original Kickstart
 ROM. The ROM itself is not included. The videos contain only Enemy/Anachronia
@@ -81,6 +87,10 @@ context as the Enemy ADFs.
 The launcher uses `media_kit`, `media_kit_video`, and
 `media_kit_libs_video` for cross-platform playback. These packages are MIT
 licensed; their packaged notices remain part of the Flutter dependency output.
+
+The launcher bundles Open Sans Regular, SemiBold and ExtraBold. Open Sans is
+licensed under the SIL Open Font License 1.1; the complete text is shipped as
+`launcher/assets/fonts/OpenSans-OFL.txt` and in Flutter's asset bundle.
 
 ## Repository Scripts and Documentation
 

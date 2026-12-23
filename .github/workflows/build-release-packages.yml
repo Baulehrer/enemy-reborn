@@ -1,7 +1,7 @@
 name: Build release packages
 
 permissions:
-  contents: write
+  contents: read
 
 on:
   pull_request:
@@ -11,11 +11,6 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
-    inputs:
-      version:
-        description: Release/package version
-        required: false
-        default: v0.9.5
 
 jobs:
   quality:
@@ -25,10 +20,16 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.44.6
-      - name: Validate repository
-        run: bash scripts/validate_repository.sh
-      - name: Check shell syntax
-        run: bash -n scripts/*.sh
+      - name: Validate repository and release tag
+        shell: bash
+        run: |
+          expected=""
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then expected="$GITHUB_REF_NAME"; fi
+          bash scripts/validate_repository.sh "$expected"
+      - name: Check scripts
+        run: |
+          bash -n scripts/*.sh
+          python3 -m py_compile scripts/*.py
       - name: Analyze launcher
         working-directory: launcher
         run: flutter analyze
@@ -39,7 +40,7 @@ jobs:
   linux:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     needs: quality
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -48,26 +49,30 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev libepoxy-dev rsync
-          sudo apt-get install -y fuse libfuse2
-          sudo apt-get install -y fs-uae || true
-      - name: Install appimagetool
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev libepoxy-dev rsync fuse libfuse2
+      - name: Fetch pinned release inputs
         shell: bash
         run: |
-          curl -L -o appimagetool-x86_64.AppImage https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
-          chmod +x appimagetool-x86_64.AppImage
-      - name: Build Linux package
+          python3 scripts/fetch_fs_uae_runtime.py --platform linux_x64 --output "$RUNNER_TEMP/fs-uae"
+          for key in linuxdeploy_x64 appimagetool_x64; do
+            url="$(jq -r ".tools.${key}.url" packaging/release-inputs.json)"
+            sha="$(jq -r ".tools.${key}.sha256" packaging/release-inputs.json)"
+            output="$RUNNER_TEMP/${key}.AppImage"
+            curl -fsSL -o "$output" "$url"
+            echo "$sha  $output" | sha256sum -c -
+            chmod +x "$output"
+          done
+      - name: Build self-contained Linux packages
         shell: bash
         run: |
-          version="${{ github.event.inputs.version }}"
-          if [ -z "$version" ]; then version="${GITHUB_REF_NAME:-v0.9.5}"; fi
-          fs_uae="$(command -v fs-uae || true)"
-          if [ -n "$fs_uae" ]; then
-            VERSION="$version" FS_UAE_BUNDLE_BIN="$fs_uae" APPIMAGETOOL="$PWD/appimagetool-x86_64.AppImage" ./scripts/package_linux_appimage.sh
-          else
-            echo "FS-UAE is required for Linux release artifacts" >&2
-            exit 1
-          fi
+          VERSION="v$(sed -n "s/^const appVersion = '\([^']*\)';$/\1/p" launcher/lib/app_version.dart)"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then VERSION="$GITHUB_REF_NAME"; fi
+          VERSION="$VERSION" \
+          FS_UAE_BUNDLE_ROOT="$RUNNER_TEMP/fs-uae" \
+          LINUXDEPLOY="$RUNNER_TEMP/linuxdeploy_x64.AppImage" \
+          APPIMAGETOOL="$RUNNER_TEMP/appimagetool_x64.AppImage" \
+          RELEASE_BUILD=1 \
+          ./scripts/package_linux_appimage.sh
       - uses: actions/upload-artifact@v4
         with:
           name: enemy-tempest-reborn-linux-x64
@@ -86,46 +91,26 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.44.6
-      - name: Try install FS-UAE
-        shell: pwsh
-        run: |
-          choco install fs-uae -y --no-progress
-        continue-on-error: true
       - name: Install Inno Setup
         shell: pwsh
-        run: |
-          choco install innosetup -y --no-progress
-      - name: Build Windows package
+        run: choco install innosetup -y --no-progress
+      - name: Fetch pinned FS-UAE runtime
+        shell: pwsh
+        run: python scripts/fetch_fs_uae_runtime.py --platform windows_x64 --output "${env:RUNNER_TEMP}\fs-uae"
+      - name: Build self-contained Windows packages
         shell: pwsh
         run: |
-          $version = "${{ github.event.inputs.version }}"
-          if ([string]::IsNullOrWhiteSpace($version)) { $version = "${env:GITHUB_REF_NAME}" }
-          if ([string]::IsNullOrWhiteSpace($version)) { $version = "v0.9.5" }
-          $fsUae = Get-Command "fs-uae.exe" -ErrorAction SilentlyContinue
-          if (-not $fsUae) {
-            $candidatePaths = @(
-              "${env:ProgramFiles}\FS-UAE\fs-uae.exe",
-              "${env:ProgramFiles(x86)}\FS-UAE\fs-uae.exe",
-              "C:\Program Files\FS-UAE\fs-uae.exe",
-              "C:\Program Files (x86)\FS-UAE\fs-uae.exe",
-              "C:\tools\fs-uae.exe",
-              "C:\tools\FS-UAE\fs-uae.exe"
-            )
-            $fsUae = $candidatePaths | Where-Object { Test-Path $_ } | Select-Object -First 1
-          }
-          if (-not $fsUae -and (Test-Path "C:\tools")) {
-            $fsUae = Get-ChildItem "C:\tools" -Recurse -Filter "fs-uae.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-          }
-          if (-not $fsUae -and (Test-Path "C:\ProgramData\chocolatey\lib\fs-uae")) {
-            $fsUae = Get-ChildItem "C:\ProgramData\chocolatey\lib\fs-uae" -Recurse -Filter "fs-uae.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-          }
-          if ($fsUae) {
-            $fsUaePath = if ($fsUae.Source) { $fsUae.Source } elseif ($fsUae.FullName) { $fsUae.FullName } else { [string]$fsUae }
-            Write-Host "Bundling FS-UAE from $fsUaePath"
-            .\scripts\package_windows_installer.ps1 -Version $version -FsUaeBundleBin $fsUaePath
+          if ("${env:GITHUB_REF}" -like "refs/tags/*") {
+            $version = "${env:GITHUB_REF_NAME}"
           } else {
-            throw "FS-UAE was installed but fs-uae.exe was not found. Refusing to build a Windows package without bundled FS-UAE."
+            $source = Get-Content "launcher/lib/app_version.dart" -Raw
+            if ($source -notmatch "const appVersion = '([^']+)';") { throw "App version missing" }
+            $version = "v$($Matches[1])"
           }
+          .\scripts\package_windows_installer.ps1 `
+            -Version $version `
+            -FsUaeBundleRoot "${env:RUNNER_TEMP}\fs-uae" `
+            -ReleaseBuild
       - uses: actions/upload-artifact@v4
         with:
           name: enemy-tempest-reborn-windows-x64
@@ -135,8 +120,8 @@ jobs:
             dist/*windows-x64-setup.exe
             dist/*windows-x64-setup.exe.sha256
 
-  macos:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+  macos-preview:
+    if: github.event_name == 'workflow_dispatch'
     needs: quality
     runs-on: macos-14
     steps:
@@ -144,62 +129,49 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.44.6
-      - name: Try install FS-UAE
-        run: |
-          brew install --cask fs-uae || true
-      - name: Build macOS package
+      - name: Build macOS preview
         shell: bash
         run: |
-          version="${{ github.event.inputs.version }}"
-          if [ -z "$version" ]; then version="${GITHUB_REF_NAME:-v0.9.5}"; fi
-          fs_uae=""
-          for candidate in \
-            "/Applications/FS-UAE.app/Contents/MacOS/fs-uae" \
-            "/Applications/FS-UAE Launcher.app/Contents/MacOS/fs-uae" \
-            "$(command -v fs-uae || true)"
-          do
-            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
-              fs_uae="$candidate"
-              break
-            fi
-          done
-          if [ -n "$fs_uae" ]; then
-            VERSION="$version" FS_UAE_BUNDLE_BIN="$fs_uae" ./scripts/package_macos_universal.sh
-          else
-            VERSION="$version" ./scripts/package_macos_universal.sh
-          fi
+          VERSION="v$(sed -n "s/^const appVersion = '\([^']*\)';$/\1/p" launcher/lib/app_version.dart)" \
+          ./scripts/package_macos_universal.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: enemy-tempest-reborn-macos
+          name: enemy-tempest-reborn-macos-preview
           path: |
             dist/*macos-preview.zip
             dist/*macos-preview.zip.sha256
 
   release:
-    runs-on: ubuntu-24.04
+    if: startsWith(github.ref, 'refs/tags/v')
     needs:
-      - quality
       - linux
       - windows
-      - macos
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
-      - name: Create or update GitHub release
+      - name: Attest release artifacts
+        uses: actions/attest@v4
+        with:
+          subject-path: release-assets/*
+      - name: Create immutable GitHub release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          version="${{ github.event.inputs.version }}"
-          if [ -z "$version" ]; then version="${GITHUB_REF_NAME:-v0.9.5}"; fi
-          if gh release view "$version" >/dev/null 2>&1; then
-            gh release upload "$version" release-assets/* --clobber
-          else
-            gh release create "$version" release-assets/* \
-              --title "Enemy: Tempest Reborn ${version}" \
-              --notes "Release ${version}: bundled launcher, FS-UAE profiles, Windows installer, Linux AppImage, and portable packages."
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists; refusing to overwrite it" >&2
+            exit 1
           fi
+          prerelease=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" release-assets/* \
+            --verify-tag --generate-notes "${prerelease[@]}" \
+            --title "Enemy: Tempest Reborn $GITHUB_REF_NAME"

@@ -8,16 +8,16 @@ data directory, not into the installed package.
 ## Local Linux build
 
 ```bash
-VERSION=v0.9.5 ./scripts/package_linux_x64.sh
+VERSION=v1.0.0-rc.1 ./scripts/package_linux_x64.sh
 ```
 
-If `FS_UAE_BUNDLE_BIN` points to an executable FS-UAE binary, the package
-includes it as `bin/fs-uae/fs-uae`.
+Development builds may use `FS_UAE_BUNDLE_BIN`. Release builds fetch and verify
+the pinned official portable archive and require its extracted root:
 
 ```bash
-VERSION=v0.9.5 \
-FS_UAE_BUNDLE_BIN="$(command -v fs-uae)" \
-./scripts/package_linux_x64.sh
+python3 scripts/fetch_fs_uae_runtime.py --platform linux_x64 --output /tmp/enemy-fs-uae
+VERSION=v1.0.0-rc.1 FS_UAE_BUNDLE_ROOT=/tmp/enemy-fs-uae RELEASE_BUILD=1 \
+  ./scripts/package_linux_x64.sh
 ```
 
 Output:
@@ -28,9 +28,11 @@ Output:
 To also create a Linux AppImage, install `appimagetool` and run:
 
 ```bash
-VERSION=v0.9.5 \
-FS_UAE_BUNDLE_BIN="$(command -v fs-uae)" \
+VERSION=v1.0.0-rc.1 \
+FS_UAE_BUNDLE_ROOT=/tmp/enemy-fs-uae \
+LINUXDEPLOY=/path/to/pinned/linuxdeploy-x86_64.AppImage \
 APPIMAGETOOL=appimagetool \
+RELEASE_BUILD=1 \
 ./scripts/package_linux_appimage.sh
 ```
 
@@ -44,16 +46,17 @@ Additional output:
 Windows packages must be built on Windows:
 
 ```powershell
-.\scripts\package_windows_x64.ps1 -Version v0.9.5
+.\scripts\package_windows_x64.ps1 -Version v1.0.0-rc.1
 ```
 
-If an FS-UAE binary is supplied, it is copied to
-`bin\fs-uae\fs-uae.exe`.
+Release builds use the pinned official portable FS-UAE directory:
 
 ```powershell
+python scripts/fetch_fs_uae_runtime.py --platform windows_x64 --output "$env:TEMP\enemy-fs-uae"
 .\scripts\package_windows_x64.ps1 `
-  -Version v0.9.5 `
-  -FsUaeBundleBin "C:\Program Files\FS-UAE\fs-uae.exe"
+  -Version v1.0.0-rc.1 `
+  -FsUaeBundleRoot "$env:TEMP\enemy-fs-uae" `
+  -ReleaseBuild
 ```
 
 Output:
@@ -65,8 +68,9 @@ To create the Inno Setup installer as well, install Inno Setup 6 and run:
 
 ```powershell
 .\scripts\package_windows_installer.ps1 `
-  -Version v0.9.5 `
-  -FsUaeBundleBin "C:\Program Files\FS-UAE\fs-uae.exe"
+  -Version v1.0.0-rc.1 `
+  -FsUaeBundleRoot "$env:TEMP\enemy-fs-uae" `
+  -ReleaseBuild
 ```
 
 Additional output:
@@ -79,7 +83,7 @@ Additional output:
 macOS packages must be built on macOS:
 
 ```bash
-VERSION=v0.9.5 ./scripts/package_macos_universal.sh
+VERSION=v1.0.0-rc.1 ./scripts/package_macos_universal.sh
 ```
 
 If `FS_UAE_BUNDLE_BIN` points to an executable FS-UAE binary, the package
@@ -101,10 +105,10 @@ GitHub Actions. It can be started manually with `workflow_dispatch` and also
 runs for version tags matching `v*`. Linux produces both `.tar.gz` and
 `.AppImage`; Windows produces both `.zip` and Inno Setup `.exe` installer.
 
-The workflow attempts to install or locate FS-UAE on each runner. If FS-UAE is
-found, it is bundled. Windows release builds fail deliberately if `fs-uae.exe`
-cannot be bundled, because the Windows installer is expected to work without a
-separate emulator install.
+The workflow downloads only the URLs pinned in `packaging/release-inputs.json`,
+verifies their SHA-256 values, and refuses Linux/Windows release builds without
+the complete runtime. Only matching `v<appVersion>` tags can publish a release;
+manual runs upload CI artifacts but do not publish them.
 
 ## Current limitation
 
@@ -112,5 +116,6 @@ Linux `.tar.gz` can be built and smoke-tested locally from this repository.
 Linux AppImage requires `appimagetool`. Windows and macOS artifacts require
 their native build hosts or the GitHub workflow.
 
-Every staged package contains `PACKAGE_CONTENTS.sha256`, covering all shipped
-files before archive creation.
+Every staged package contains `PACKAGE_CONTENTS.sha256`,
+`release-manifest.json`, and `SBOM.spdx.json`. The launcher diagnostics can
+verify the content manifest on an installed package.

@@ -2,12 +2,21 @@ import 'dart:io';
 
 import 'package:enemy_tempest_reborn_launcher/main.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   const app = TempestRebornLauncher(
     userDataPath: '/tmp/enemy-tempest-reborn-widget-tests',
   );
+
+  setUpAll(() async {
+    final openSans = FontLoader('Open Sans')
+      ..addFont(rootBundle.load('assets/fonts/OpenSans-Regular.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/OpenSans-SemiBold.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/OpenSans-ExtraBold.ttf'));
+    await openSans.load();
+  });
 
   setUp(() {
     final settings = File(
@@ -108,7 +117,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('ENEMY: TEMPEST REBORN'), findsAtLeastNWidgets(1));
-    expect(find.text('V0.9.5'), findsOneWidget);
+    expect(find.text('V1.0.0-rc.1'), findsOneWidget);
     expect(find.text('André Wüthrich'), findsOneWidget);
     expect(find.text('Stephan Kaufmann'), findsOneWidget);
     expect(
@@ -139,14 +148,31 @@ void main() {
 
       expect(find.text('Diagnose'), findsOneWidget);
       expect(
-        find.textContaining('Enemy: Tempest Reborn 0.9.5'),
+        find.textContaining('Enemy: Tempest Reborn 1.0.0-rc.1'),
         findsOneWidget,
       );
       expect(find.textContaining('project_root='), findsOneWidget);
       expect(find.text('Bericht kopieren'), findsOneWidget);
       expect(find.text('Logordner öffnen'), findsOneWidget);
+      expect(find.text('Paket prüfen'), findsOneWidget);
     },
   );
+
+  testWidgets('controls guide explains play and exit controls', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Steuerung'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('Bewegen: Pfeiltasten oder WASD'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Spiel beenden'), findsOneWidget);
+    expect(find.text('Handbuch (DE)'), findsOneWidget);
+  });
 
   testWidgets('saved settings carry a schema version', (tester) async {
     const settingsPath = '/tmp/enemy-tempest-reborn-settings-schema-test';
@@ -160,6 +186,11 @@ void main() {
 
     await tester.tap(find.text('EN'));
     await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      for (var attempt = 0; attempt < 20 && !settings.existsSync(); attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
 
     expect(settings.existsSync(), isTrue);
     expect(settings.readAsStringSync(), contains('"schema_version": 1'));
@@ -185,4 +216,15 @@ void main() {
       },
     );
   }
+
+  testWidgets('desktop launcher visual baseline', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+
+    await expectLater(
+      find.byType(LauncherScreen),
+      matchesGoldenFile('goldens/launcher-1600x900.png'),
+    );
+  });
 }

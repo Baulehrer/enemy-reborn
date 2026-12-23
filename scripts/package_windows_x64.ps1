@@ -1,10 +1,16 @@
 param(
   [string]$Version = $(if ($env:VERSION) { $env:VERSION } else { "" }),
   [string]$OutDir = $(if ($env:OUT_DIR) { $env:OUT_DIR } else { "" }),
-  [string]$FsUaeBundleBin = $(if ($env:FS_UAE_BUNDLE_BIN) { $env:FS_UAE_BUNDLE_BIN } else { "" })
+  [string]$FsUaeBundleBin = $(if ($env:FS_UAE_BUNDLE_BIN) { $env:FS_UAE_BUNDLE_BIN } else { "" }),
+  [string]$FsUaeBundleRoot = $(if ($env:FS_UAE_BUNDLE_ROOT) { $env:FS_UAE_BUNDLE_ROOT } else { "" }),
+  [switch]$ReleaseBuild
 )
 
 $ErrorActionPreference = "Stop"
+
+if ($ReleaseBuild -and [string]::IsNullOrWhiteSpace($FsUaeBundleRoot)) {
+  throw "ReleaseBuild requires the pinned portable FS-UAE bundle root"
+}
 
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
 if ([string]::IsNullOrWhiteSpace($Version)) {
@@ -50,7 +56,24 @@ foreach ($FileName in @("README.md", "README_DE.md", "LICENSES.md")) {
   Copy-Item -Force (Join-Path $Root $FileName) (Join-Path $Stage $FileName)
 }
 
-if (-not [string]::IsNullOrWhiteSpace($FsUaeBundleBin)) {
+if (-not [string]::IsNullOrWhiteSpace($FsUaeBundleRoot)) {
+  $PortableRoot = Join-Path $FsUaeBundleRoot "FS-UAE"
+  $PortableExe = Join-Path $PortableRoot "Windows/x86-64/fs-uae.exe"
+  if (-not (Test-Path $PortableExe)) {
+    throw "Pinned portable FS-UAE executable not found: $PortableExe"
+  }
+  $FsUaeDir = Join-Path $Stage "bin/fs-uae"
+  New-Item -ItemType Directory -Force -Path $FsUaeDir | Out-Null
+  Copy-Item -Recurse -Force $PortableRoot (Join-Path $FsUaeDir "FS-UAE")
+  $Inputs = Get-Content (Join-Path $Root "packaging/release-inputs.json") -Raw | ConvertFrom-Json
+  @(
+    "Bundled official portable FS-UAE runtime"
+    "version=$($Inputs.fs_uae.version)"
+    "platform=windows_x64"
+    "binary_sha256=$((Get-FileHash -Algorithm SHA256 $PortableExe).Hash.ToLowerInvariant())"
+    "inputs=packaging/release-inputs.json"
+  ) | Set-Content -Encoding ASCII (Join-Path $FsUaeDir "BUNDLE_INFO.txt")
+} elseif (-not [string]::IsNullOrWhiteSpace($FsUaeBundleBin)) {
   if (-not (Test-Path $FsUaeBundleBin)) {
     throw "FS_UAE_BUNDLE_BIN not found: $FsUaeBundleBin"
   }
@@ -73,7 +96,7 @@ if (-not [string]::IsNullOrWhiteSpace($FsUaeBundleBin)) {
 @echo off
 setlocal
 cd /d "%~dp0"
-start "" "%~dp0launcher\launcher.exe"
+start "" "%~dp0launcher\EnemyTempestReborn.exe"
 "@ | Set-Content -Encoding ASCII (Join-Path $Stage "run-windows.bat")
 
 @"
@@ -86,6 +109,8 @@ If bin\fs-uae\fs-uae.exe is present, the launcher uses that bundled emulator.
 Runtime files are written to the user's application data directory.
 "@ | Set-Content -Encoding ASCII (Join-Path $Stage "PACKAGE_README.txt")
 
+python (Join-Path $Root "scripts/generate_release_metadata.py") $Stage --platform windows_x64 --version $Version
+
 $Manifest = Join-Path $Stage "PACKAGE_CONTENTS.sha256"
 Get-ChildItem $Stage -Recurse -File |
   Where-Object { $_.FullName -ne $Manifest } |
@@ -94,6 +119,10 @@ Get-ChildItem $Stage -Recurse -File |
     $Relative = $_.FullName.Substring($Stage.Length + 1).Replace("\", "/")
     "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant())  $Relative"
   } | Set-Content -Encoding ASCII $Manifest
+
+if (-not [string]::IsNullOrWhiteSpace($FsUaeBundleRoot)) {
+  & (Join-Path $Root "scripts/validate_windows_package.ps1") -Stage $Stage
+}
 
 Compress-Archive -Path (Join-Path $Stage "*") -DestinationPath $Archive -Force
 $Hash = (Get-FileHash -Algorithm SHA256 $Archive).Hash.ToLowerInvariant()

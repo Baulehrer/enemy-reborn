@@ -2,6 +2,8 @@ param(
   [string]$Version = $(if ($env:VERSION) { $env:VERSION } else { "" }),
   [string]$OutDir = $(if ($env:OUT_DIR) { $env:OUT_DIR } else { "" }),
   [string]$FsUaeBundleBin = $(if ($env:FS_UAE_BUNDLE_BIN) { $env:FS_UAE_BUNDLE_BIN } else { "" }),
+  [string]$FsUaeBundleRoot = $(if ($env:FS_UAE_BUNDLE_ROOT) { $env:FS_UAE_BUNDLE_ROOT } else { "" }),
+  [switch]$ReleaseBuild,
   [string]$Iscc = $(if ($env:ISCC) { $env:ISCC } else { "" })
 )
 
@@ -22,6 +24,10 @@ if ([string]::IsNullOrWhiteSpace($OutDir)) {
 $PackageArgs = @{
   Version = $Version
   OutDir = $OutDir
+  ReleaseBuild = $ReleaseBuild
+}
+if (-not [string]::IsNullOrWhiteSpace($FsUaeBundleRoot)) {
+  $PackageArgs.FsUaeBundleRoot = $FsUaeBundleRoot
 }
 if (-not [string]::IsNullOrWhiteSpace($FsUaeBundleBin)) {
   $PackageArgs.FsUaeBundleBin = $FsUaeBundleBin
@@ -57,7 +63,7 @@ $Icon = Join-Path $Root "launcher/windows/runner/resources/app_icon.ico"
 #define MyAppName "Enemy: Tempest Reborn"
 #define MyAppVersion "$Version"
 #define MyAppPublisher "Stephan Kaufmann"
-#define MyAppExeName "launcher.exe"
+#define MyAppExeName "EnemyTempestReborn.exe"
 
 [Setup]
 AppId={{0DE23F2D-0384-46C4-8208-0AB0FE8D5E50}
@@ -80,14 +86,14 @@ SetupIconFile=$Icon
 Source: "$Stage\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Enemy Tempest Reborn"; Filename: "{app}\run-windows.bat"; WorkingDir: "{app}"
-Name: "{autodesktop}\Enemy Tempest Reborn"; Filename: "{app}\run-windows.bat"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Enemy Tempest Reborn"; Filename: "{app}\launcher\{#MyAppExeName}"; WorkingDir: "{app}"
+Name: "{autodesktop}\Enemy Tempest Reborn"; Filename: "{app}\launcher\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
 
 [Run]
-Filename: "{app}\run-windows.bat"; Description: "Launch Enemy: Tempest Reborn"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\launcher\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "Launch Enemy: Tempest Reborn"; Flags: nowait postinstall skipifsilent
 "@ | Set-Content -Encoding ASCII $Iss
 
 & $Iscc $Iss
