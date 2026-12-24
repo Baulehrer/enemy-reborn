@@ -31,9 +31,13 @@ All packages are on the [releases page](../../releases).
 | Linux | `linux-x86_64.AppImage`: make it executable and start it, or `linux-x86_64.tar.xz` |
 | Linux on ARM64, for example Raspberry Pi | `linux-arm64.AppImage` or `linux-arm64.tar.xz` |
 | macOS 11 or newer | `macos-preview.zip`: a preview, not yet tested on a real Mac |
+| Browser | `web.html`: one file of 44 MB with both games for a current Firefox, Chrome or Edge |
 
 The programs are not signed, so Windows and macOS warn about them. On Windows choose **More info**, then **Run anyway**;
 on macOS allow the program under **System Settings → Privacy & Security**.
+
+The browser version needs no installation and no server: open the file and play. Settings, saved games and imported files
+stay in your browser, nothing is uploaded.
 
 ## Your disks
 
@@ -78,6 +82,8 @@ Many thanks to André Wüthrich for Enemy, and to everybody who works on UAE and
 
 ## More Reborn ports
 
+[Hillsea Lido Reborn](https://github.com/Baulehrer/hillsea-lido-reborn) ·
 [Pinkie Reborn](https://github.com/Baulehrer/pinkie-reborn) ·
 [Slamtilt Reborn](https://github.com/Baulehrer/slamtilt-reborn) ·
+[Universal Warrior Reborn](https://github.com/Baulehrer/universal-warrior-reborn) ·
 [Reborn Kit](https://github.com/Baulehrer/reborn-kit)

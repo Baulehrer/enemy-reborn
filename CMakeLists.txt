@@ -8,6 +8,10 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
+# Menus, window, looks and import are shared by all Reborn ports. First, as it
+# sets options for everything that is compiled.
+include(cmake/reborn-kit.cmake)
+
 add_library(enemy_warnings INTERFACE)
 target_compile_options(enemy_warnings INTERFACE -Wall -Wextra)
 
@@ -17,9 +21,6 @@ include(cmake/uae.cmake)
 add_library(enemy_machine STATIC src/machine/disk_image.cpp src/machine/machine.cpp)
 target_include_directories(enemy_machine PUBLIC src)
 target_link_libraries(enemy_machine PUBLIC uae PRIVATE enemy_warnings)
-
-# Menus, window, looks and import are shared by all Reborn ports.
-include(cmake/reborn-kit.cmake)
 
 # Files of the program, also for the tests and tools.
 add_library(enemy_files STATIC src/app/files.cpp src/app/film.cpp src/app/library.cpp src/app/pack.cpp src/app/saves.cpp)
@@ -33,7 +34,7 @@ add_executable(enemy-reborn src/app/audio.cpp src/app/intro.cpp src/app/keys.cpp
 target_compile_definitions(enemy-reborn PRIVATE ENEMY_VERSION="${PROJECT_VERSION}")
 target_link_libraries(enemy-reborn PRIVATE enemy_files enemy_vorbis SDL3::SDL3 enemy_warnings)
 reborn_package(enemy-reborn NAME "Enemy Reborn" SUMMARY "Enemy: Tempest of Violence and Enemy 2: Missing in Action, for the computers of today"
-    ICONS packaging/icons DATA resources LICENSES LICENSE LICENSES.md)
+    ICONS packaging/icons DATA resources LICENSES LICENSE LICENSES.md WEB_STORE /libsdl)
 
 foreach(tool record_intro film_check machine_probe)
     add_executable(${tool} EXCLUDE_FROM_ALL tools/${tool}.cpp)

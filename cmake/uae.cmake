@@ -31,6 +31,10 @@ endif()
 target_compile_options(uae PRIVATE -w -fno-strict-aliasing $<$<NOT:$<CONFIG:Debug>>:-O3>)
 # Without the images of CDs this file misses a header that they bring along.
 set_source_files_properties("${uae}/libretro/libretro-core.c" PROPERTIES COMPILE_OPTIONS "-include;retro_math.h")
+# Some functions have other parameters than their declarations. Most systems do not mind, WebAssembly does.
+foreach(file sources/src/misc.c sources/src/sndboard.c retrodep/stubs/inputrecord.c)
+    set_source_files_properties("${uae}/${file}" PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_CURRENT_LIST_DIR}/uae-types.h")
+endforeach()
 # This version of the file layer still prints every name it opens.
 set_source_files_properties("${uae}/libretro-common/vfs/vfs_implementation.c" PROPERTIES
     COMPILE_OPTIONS "-include;${CMAKE_CURRENT_LIST_DIR}/quiet.h")
