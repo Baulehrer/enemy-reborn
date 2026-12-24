@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 — not released yet
+## 1.0.0 — 2026-12-24
 
 - One program instead of a launcher and FS-UAE beside it: the emulated Amiga now runs in the window of the game.
 - New name: Enemy Reborn, like the other Reborn ports, with the same start menu and settings.
